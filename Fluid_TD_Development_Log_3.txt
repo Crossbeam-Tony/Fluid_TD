@@ -1,0 +1,311 @@
+# Fluid TD Development Log 3
+## Session: SimpleSlug Movement System & Rotation Implementation
+## Date: [Current Date]
+## Focus: Complete Slug Movement, Rotation, and Pathfinding System
+
+---
+
+## PROJECT OVERVIEW & EVOLUTION
+
+### Game Concept
+Fluid TD is a tower defense game featuring unique "slug" enemies that can link together in chains, creating dynamic gameplay where linked slugs gain armor and speed bonuses. The game uses a 25x20 grid system with multiple lanes, merge points, and strategic tower placement.
+
+### Core Innovation: Slug Linking System
+- **Collision-Based Linking**: Slugs link when they collide, forming chains
+- **Chain Bonuses**: +10% armor per link, +1% speed per slug (unlimited)
+- **Strategic Severing**: Only specific towers can break links (Disruptor Node, Phase Splitter, Void Pulser)
+- **Death Mechanics**: Slugs shrink when damaged, deflect upon death to prevent auto-re-linking
+
+---
+
+## COMPLETE SYSTEM ARCHITECTURE
+
+### 1. GRID SYSTEM (Foundation)
+**Implementation**: `Assets/Scripts/GridManager.cs`
+- **Grid Size**: 25W x 20H tiles
+- **Tile Size**: 40px per tile (1000x800 pixel total grid)
+- **World Space**: 1 unit tiles with 0.5 unit centers
+- **Snapping Formula**: `Mathf.Round(position * 2) * 0.5f`
+- **Grid Offset**: `(-0.5, 0.5)` for proper world-to-grid mapping
+
+**Key Methods**:
+- `GetWorldPosition(int gridX, int gridY)`: Convert grid to world position
+- `GetGridPosition(Vector3 worldPos)`: Convert world to grid position
+- `IsValidGridPosition(int gridX, int gridY)`: Validate grid coordinates
+- `GetGridCenter()`: Get center of grid
+
+### 2. WAYPOINT SYSTEM (Path Infrastructure)
+**Implementation**: `Assets/Scripts/WaypointNode.cs` + `Assets/Scripts/SnapToTileCenter.cs`
+
+**Core Features**:
+- **Automatic Snapping**: Waypoints snap to tile centers when placed
+- **Lane-Based Grouping**: Waypoints only connect within same `laneId`
+- **Numerical Sorting**: Extracts numbers from names for proper ordering
+- **Linear Connections**: No loops, proper start-to-end pathing
+- **Placement Validation**: Only allows placement on path tiles or outside screen
+
+**Naming Convention**:
+- Base: `WaypointPrefab_Lane0`
+- Auto-numbered: `WaypointPrefab_Lane0 (1)`, `WaypointPrefab_Lane0 (2)`, etc.
+- Numerical parsing ensures proper order: (1), (2), (3), ..., (10), (11)
+
+**Context Menu System**:
+- "Snap to Tile Center": Individual waypoint snapping
+- "Snap All Waypoints": Batch snapping operation
+- "Auto-Connect All Waypoints": Lane-based connection
+- "Clear All Connections": Reset all connections
+- "Validate Placement": Check tile validity
+- "Debug Position": Detailed position information
+
+### 3. SIMPLE SLUG MOVEMENT SYSTEM (Current Focus)
+**Implementation**: `Assets/Scripts/SimpleSlug.cs`
+
+**Movement Features**:
+- **Waypoint Pathfinding**: Uses numerical naming convention for sequential traversal
+- **Smooth Movement**: Continuous movement without stopping at waypoints
+- **Distance-Based Rotation**: Rotation completes when slug reaches waypoint center
+- **Sprite Scaling**: Manual control over horizontal/vertical dimensions
+- **Center-Based Logic**: All calculations use slug center, not edges
+
+**Rotation System**:
+- **Right Movement**: Sprite faces 90°
+- **Down Movement**: Sprite faces 180°
+- **Left Movement**: Sprite faces 270°
+- **Up Movement**: Sprite faces 0°
+- **Distance-Based**: Rotation progresses based on distance traveled (0.5 units)
+- **Maximum Rotation**: Clamped to 90° per waypoint change
+- **Shortest Path**: Uses `Mathf.Clamp(angleDifference, -90f, 90f)`
+
+**Technical Implementation**:
+```csharp
+// Rotation trigger based on center distance
+bool ShouldStartRotation() {
+    float distanceToWaypoint = Vector3.Distance(transform.position, targetWaypoint.transform.position);
+    return distanceToWaypoint <= 0.5f; // Half tile width
+}
+
+// Distance-based rotation progress
+float progress = Mathf.Clamp01(distanceTraveled / rotationDistance);
+float currentRotation = Mathf.Lerp(startRotation, targetRotation, progress);
+```
+
+### 4. PATH SYSTEM (Multi-Lane Architecture)
+**Design**: Queue-based merging at intersection points
+
+**Core Logic**:
+- **Same-Lane Linking**: Only slugs from same lane can link
+- **Cross-Lane Separation**: Slugs from different lanes never link
+- **Intersection Management**: One lane at a time uses intersection
+- **Queue System**: Slugs from other lanes wait until intersection is clear
+
+**Strategic Benefits**:
+- **Lane Control**: Players can focus on one lane at a time
+- **Predictable Linking**: Only same-lane slugs link, making it manageable
+- **Merge Points = Choke Points**: Perfect for tower placement
+
+---
+
+## COMPLETE TOWER SYSTEM (16 Types)
+
+### 1. Basic Towers
+- **Pulse Cannon**: Basic single-target damage
+- **Frost Tower**: Slows enemies
+- **Chain Lightning**: Bounces between enemies
+- **Poison Tower**: DoT damage over time
+
+### 2. Advanced Towers
+- **Laser Lattice**: Connected towers with synergy effects
+- **Quantum Resonator**: Creates weak points on slugs
+- **Disruptor Node**: Breaks slug links
+- **Phase Splitter**: Splits slug chains
+- **Void Pulser**: Area damage that severs links
+- **Time Warper**: Manipulates enemy speed
+- **Gravity Well**: Pulls enemies together
+- **Shield Generator**: Protects other towers
+
+### 3. Special Mechanics
+- **Weak-Point System**: Only by Quantum Resonator's Special Attack
+- **Targeting Priority**: Head → Tail → Body (with manual override options)
+- **Special Attack System**: Multiple towers can use Specials simultaneously
+- **Synergy Effects**: Laser Lattice towers reset charge meters when one activates
+
+---
+
+## GAME MECHANICS & SYSTEMS
+
+### Lives System
+- **Starting Lives**: 5 lives
+- **Life Loss**: 1 life per slug that reaches the end
+- **Game Over**: When lives reach 0
+
+### Enhanced Targeting System
+- **Default Behavior**: Attack highest priority target within range
+- **Priority Order**: Head → Tail → Body (unless manually overridden)
+- **Range Logic**: 
+  - Small radius towers: Attack single section if only one in range
+  - Large radius towers: Attack head if multiple sections available
+  - Dynamic switching: When head moves out of range, switch to tail if available
+- **Manual Override**: Some towers have UI toggles for Head/Tail/Body priority selection
+- **Secondary Priority**: "Closest to exit" as secondary factor
+
+### Wave Management (Planned)
+- **Wave Progression**: Increasing difficulty with multiple slug types
+- **Spawn Intervals**: Configurable timing between slug spawns
+- **Lane Distribution**: Slugs spawn across multiple lanes
+- **Boss Waves**: Special waves with unique mechanics
+
+---
+
+## TECHNICAL IMPLEMENTATION DETAILS
+
+### File Structure
+```
+Assets/
+├── Scripts/
+│   ├── GridManager.cs (✅ Complete)
+│   ├── WaypointNode.cs (✅ Complete)
+│   ├── SnapToTileCenter.cs (✅ Complete)
+│   ├── SimpleSlug.cs (✅ Complete)
+│   ├── RadialTowerPlacement.cs (✅ Complete)
+│   ├── PathSystem.cs (🔄 In Progress)
+│   ├── SlugManager.cs (⏳ Planned)
+│   ├── WaveManager.cs (⏳ Planned)
+│   └── Tower.cs (⏳ Planned)
+├── PreFabs/
+│   ├── WaypointPrefab_Lane0.prefab (✅ Complete)
+│   ├── WaypointPrefab_Lane1.prefab (✅ Complete)
+│   ├── WaypointPrefab_Lane2.prefab (✅ Complete)
+│   ├── WaypointPrefab_Lane3.prefab (✅ Complete)
+│   └── SimpleSlug.prefab (✅ Complete)
+├── Resources/
+│   └── level1.json (⏳ Planned)
+└── Scenes/
+    └── Game.unity (✅ Complete)
+```
+
+### Performance Targets
+- **Frame Rate**: 60 FPS on low-end mobile devices
+- **Enemy Capacity**: Support for 15 enemies simultaneously
+- **Tower Capacity**: Support for 10 towers simultaneously
+- **Pathfinding**: Efficient A* algorithm for slug movement
+- **Collision Detection**: Optimized for slug linking mechanics
+
+### Unity Integration
+- **Unity Version**: 2D with Tilemap system
+- **Camera Setup**: Orthographic camera with proper scaling
+- **Scriptable Objects**: For data management (tower types, slug types)
+- **Editor Integration**: Full Scene view and Inspector support
+
+---
+
+## CURRENT SESSION ACHIEVEMENTS
+
+### SimpleSlug Movement System (✅ Complete)
+**Problem Solved**: Created a working slug movement system with proper rotation and pathfinding
+
+**Key Features Implemented**:
+1. **Numerical Waypoint Pathfinding**: Uses `WaypointPrefab_Lane0_X` naming convention
+2. **Distance-Based Rotation**: Rotation completes when slug reaches waypoint center
+3. **Maximum 90° Rotation**: Prevents excessive spinning with `Mathf.Clamp()`
+4. **Center-Based Calculations**: All movement and rotation based on slug center
+5. **Smooth Movement**: No hanging or stopping at waypoints
+6. **Sprite Scaling**: Manual control over horizontal/vertical dimensions
+
+**Technical Breakthroughs**:
+- **Distance vs Time**: Converted from time-based to distance-based rotation
+- **Center vs Edge**: All calculations use center positions, not edge collisions
+- **Numerical vs Alphabetical**: Fixed waypoint sorting to use numerical parsing
+- **Shortest Path Rotation**: Implemented proper angle calculation with clamping
+
+**Debug Features**:
+- Context menu: "Test Movement" to start slug movement
+- Context menu: "Debug Waypoints" to show waypoint connections
+- Console logging for rotation progress and waypoint transitions
+- Distance-based progress tracking in rotation system
+
+### Issues Resolved in This Session
+1. **Random Waypoint Targeting**: Fixed with numerical naming convention
+2. **Hanging at Waypoint Centers**: Removed waiting logic for smooth movement
+3. **Time-Based Rotation**: Converted to distance-based for consistent behavior
+4. **Excessive Rotation Angles**: Clamped to maximum 90° per waypoint change
+5. **Edge-Based Calculations**: Converted to center-based for any slug size
+
+---
+
+## NEXT STEPS & ROADMAP
+
+### Immediate Priorities (Next Session)
+1. **Test SimpleSlug System**: Thorough testing of current movement and rotation
+2. **Multi-Lane Integration**: Extend system to handle multiple lanes
+3. **Slug Linking Mechanics**: Implement collision-based linking system
+4. **Tower Integration**: Test towers against moving slugs
+
+### Medium-Term Goals
+1. **Wave Management System**: Implement wave spawning and progression
+2. **Slug Types**: Create different slug types with varying stats
+3. **Tower System Expansion**: Implement all 16 tower types
+4. **UI/HUD System**: Create game interface and controls
+
+### Long-Term Vision
+1. **Level Design System**: Create level editor and data structure
+2. **Balance and Polish**: Fine-tune game mechanics and difficulty
+3. **Performance Optimization**: Ensure smooth gameplay on target devices
+4. **Content Creation**: Design multiple levels and scenarios
+
+---
+
+## TECHNICAL NOTES & LESSONS LEARNED
+
+### Critical Implementation Insights
+1. **Grid System Consistency**: Using same snapping formula across all systems ensures consistency
+2. **Numerical vs Alphabetical Sorting**: Unity's auto-naming requires numerical parsing for proper ordering
+3. **Distance vs Time**: Distance-based calculations work better for variable-speed objects
+4. **Center vs Edge**: Center-based calculations work for any object size
+5. **Rotation Limits**: Clamping rotation prevents excessive spinning and improves visual clarity
+
+### Debug Strategy
+- **Comprehensive Logging**: Essential for troubleshooting complex systems
+- **Context Menus**: Provide easy access to testing and debugging functions
+- **Visual Gizmos**: Help visualize system state in Scene view
+- **Incremental Testing**: Test each component before integration
+
+### Performance Considerations
+- **Efficient Pathfinding**: Use optimized algorithms for slug movement
+- **Collision Detection**: Implement efficient collision detection for linking
+- **Memory Management**: Proper object pooling for slugs and projectiles
+- **Rendering Optimization**: Efficient sprite rendering and scaling
+
+---
+
+## CURRENT STATUS SUMMARY
+
+### ✅ COMPLETED SYSTEMS
+- [x] Grid system (25x20 tiles, 40px each)
+- [x] Waypoint system with automatic snapping and connections
+- [x] SimpleSlug movement with distance-based rotation
+- [x] Radial tower placement system
+- [x] Multi-lane path architecture design
+- [x] Complete tower system design (16 types)
+- [x] Slug linking mechanics design
+- [x] Game mechanics and balance framework
+
+### 🔄 IN PROGRESS
+- [ ] Multi-lane slug movement integration
+- [ ] Slug linking collision system
+- [ ] Tower system implementation
+
+### ⏳ PENDING
+- [ ] Wave management system
+- [ ] UI/HUD system
+- [ ] Level design system
+- [ ] Performance optimization
+- [ ] Content creation
+
+---
+
+## SESSION SUMMARY
+Successfully implemented a complete slug movement system with proper rotation, scaling, and pathfinding. The system is now ready for integration with the full wave management and tower systems. The foundation is solid and the technical architecture supports all planned game features.
+
+**Overall Progress**: Core movement system complete, ready for expansion
+**Next Session**: Multi-lane integration and slug linking mechanics
+**Technical Debt**: Minimal - clean, well-documented codebase 

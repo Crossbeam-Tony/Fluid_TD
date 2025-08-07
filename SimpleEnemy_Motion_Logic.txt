@@ -1,0 +1,28 @@
+SIMPLE ENEMY MOTION LOGIC
+
+1. MOVE TOWARDS WAYPOINT:
+   - Calculate direction vector from current position to target waypoint
+   - Move along that direction at moveSpeed per frame
+   - This creates diagonal movement toward the waypoint
+
+2. CHECK IF REACHED WAYPOINT:
+   - When distance to waypoint is less than 0.01f units
+   - Turn to face the next waypoint (90-degree rotation)
+   - Move to next waypoint in the chain
+
+3. TURN LOGIC:
+   - Calculate direction to next waypoint
+   - Convert to angle using Mathf.Atan2
+   - Snap to nearest 90 degrees using Mathf.Round(angle / 90f) * 90f
+   - Apply rotation
+
+4. WAYPOINT PROGRESSION:
+   - currentWaypoint = targetWaypoint
+   - targetWaypoint = currentWaypoint.nextNode
+   - Destroy enemy if no next waypoint
+
+NOTES:
+- Movement is diagonal (not grid-aligned)
+- Turns when it gets close to each waypoint
+- Uses 0.01f tolerance for reaching waypoints
+- 90-degree rotation snapping 

@@ -1,0 +1,150 @@
+# Fluid-TD Development Log #2
+## Session Date: [Current Date]
+## Focus: Waypoint System Implementation & Refinement
+
+### SESSION OVERVIEW
+This session focused on implementing and refining the waypoint placement system for the multi-lane path system. We successfully created a robust waypoint system with automatic snapping, lane-based connections, and proper path visualization.
+
+### KEY ACCOMPLISHMENTS
+
+#### 1. WAYPOINT SNAPPING SYSTEM
+**Problem**: User needed waypoints to automatically snap to tile centers when dragged into the scene, similar to how tower placement works.
+
+**Solution**: Created a dedicated `SnapToTileCenter.cs` script that:
+- Uses the proven `Mathf.Round(position * 2) * 0.5f` formula from tower placement
+- Automatically snaps on `Start()`, `OnEnable()`, and `OnValidate()`
+- Can be attached to any prefab for automatic snapping
+
+**Files Modified**:
+- `Assets/Scripts/SnapToTileCenter.cs` (new file)
+- `Assets/Scripts/WaypointNode.cs` (removed conflicting snapping logic)
+
+#### 2. WAYPOINT PLACEMENT VALIDATION
+**Problem**: Waypoints needed to be placed only on path tiles or outside the screen, not on buildable tiles.
+
+**Solution**: Implemented `IsValidPlacement()` method in `WaypointNode.cs`:
+- Checks tile type using `Grid.WorldToCell()` and `Tilemap.GetTile()`
+- Allows placement on "path" or "solidgridsquare" tiles
+- Prevents placement on "gridsquare" or "buildable" tiles
+- Allows placement outside tilemap (for start/end points)
+
+#### 3. WAYPOINT CONNECTION SYSTEM
+**Problem**: Needed automatic connection of waypoints within the same lane, with proper linear ordering.
+
+**Solution**: Implemented comprehensive connection system in `WaypointNode.cs`:
+- **Lane-based grouping**: Only connects waypoints with same `laneId`
+- **Numerical sorting**: Extracts numbers from names like "WaypointPrefab_Lane0 (5)" and sorts numerically
+- **Linear connections**: Connects waypoints in order without loops
+- **Last waypoint handling**: Ensures last waypoint has no forward connection
+
+**Key Methods**:
+- `AutoConnectAllWaypoints()`: Static method for connecting all waypoints
+- `ExtractNumberFromName()`: Parses numbers from waypoint names for proper sorting
+- `ClearAllConnections()`: Removes all connections for reset
+
+#### 4. CONTEXT MENU SYSTEM
+**Problem**: Needed easy access to waypoint operations through right-click menus.
+
+**Solution**: Added comprehensive context menu system:
+- **"Snap to Tile Center"**: Snaps individual waypoint
+- **"Snap All Waypoints"**: Snaps all waypoints in scene
+- **"Auto-Connect All Waypoints"**: Connects all waypoints by lane
+- **"Clear All Connections"**: Removes all connections
+- **"Validate Placement"**: Checks if waypoint is on valid tile
+- **"Debug Position"**: Shows detailed position and grid information
+
+#### 5. VISUAL SYSTEM REFINEMENT
+**Problem**: Waypoint visualization needed to be clean and informative.
+
+**Solution**: Implemented comprehensive gizmo system:
+- **Waypoint nodes**: Colored wire spheres based on lane color
+- **Connection lines**: Lines with arrows showing path direction
+- **Grid indicators**: White wire cubes when selected
+- **Removed radius visualization**: Cleaner appearance without connection radius circles
+
+### TECHNICAL DETAILS
+
+#### Grid System Integration
+- **Tile Size**: 1 unit tiles with 0.5 unit centers
+- **Snapping Formula**: `Mathf.Round(position * 2) * 0.5f`
+- **Grid Offset**: `(-0.5, 0.5)` for proper world-to-grid mapping
+
+#### Waypoint Naming Convention
+- Base name: `WaypointPrefab_Lane0`
+- Auto-numbered: `WaypointPrefab_Lane0 (1)`, `WaypointPrefab_Lane0 (2)`, etc.
+- Numerical sorting ensures proper order: (1), (2), (3), ..., (10), (11)
+
+#### Lane System
+- **Lane ID**: Integer identifier for grouping waypoints
+- **Lane Color**: Visual distinction between different lanes
+- **Cross-lane isolation**: No connections between different lanes
+
+### DEBUGGING & TROUBLESHOOTING
+
+#### Major Issues Resolved
+1. **Snapping to edges**: Fixed snapping logic to only snap to tile centers, not edges
+2. **Cross-connections**: Ensured waypoints only connect within same lane
+3. **Alphabetical sorting**: Fixed to use numerical sorting for proper waypoint order
+4. **Last waypoint connections**: Ensured last waypoint has no forward connection
+
+#### Debug Output
+Comprehensive logging system implemented:
+- Connection assignments: `✓ ASSIGNED: [name].nextNode = [next name]`
+- Last waypoint handling: `🚫 LAST WAYPOINT: [name] gets NO nextNode assignment`
+- Verification: `✓ VERIFIED: [name] has no forward connection`
+- Lane processing: `=== PROCESSING LANE [id] with [count] nodes ===`
+
+### FILES CREATED/MODIFIED
+
+#### New Files
+- `Assets/Scripts/SnapToTileCenter.cs`: Dedicated snapping script
+
+#### Modified Files
+- `Assets/Scripts/WaypointNode.cs`: Complete waypoint system implementation
+- `Assets/Scripts/WaypointPrefabCreator.cs`: Updated to use WaypointNode component
+
+### CURRENT STATUS
+
+#### ✅ COMPLETED
+- [x] Waypoint snapping to tile centers
+- [x] Waypoint placement validation
+- [x] Lane-based waypoint connections
+- [x] Numerical sorting of waypoints
+- [x] Context menu system
+- [x] Visual gizmo system
+- [x] Debug logging system
+
+#### 🔄 READY FOR NEXT SESSION
+- [ ] Slug spawning system
+- [ ] Slug movement along waypoints
+- [ ] Multi-lane pathfinding
+- [ ] Slug linking mechanics
+- [ ] Tower system expansion
+- [ ] Game loop implementation
+
+### LESSONS LEARNED
+
+1. **Grid System Consistency**: Using the same snapping formula across all systems ensures consistency
+2. **Numerical vs Alphabetical Sorting**: Unity's auto-naming requires numerical parsing for proper ordering
+3. **Lane Isolation**: Strict lane-based grouping prevents unwanted cross-connections
+4. **Context Menu Limitations**: Static methods can't be used in context menus, requiring instance wrapper methods
+5. **Debug Logging**: Comprehensive logging is essential for troubleshooting complex systems
+
+### NEXT SESSION PRIORITIES
+
+1. **Slug System**: Implement basic slug spawning and movement
+2. **Path Following**: Make slugs follow the waypoint paths we've created
+3. **Multi-lane Mechanics**: Implement the queue-based merging system
+4. **Tower Integration**: Test towers against moving slugs
+
+### TECHNICAL NOTES
+
+- **Grid Manager**: Centralized grid system working correctly
+- **Tilemap Integration**: Proper tile detection and validation
+- **Prefab System**: Waypoint prefabs with automatic snapping
+- **Editor Integration**: Full Scene view and Inspector support
+
+---
+**Session Status**: ✅ COMPLETE
+**Next Session**: Slug System Implementation
+**Overall Progress**: Core waypoint system fully functional 

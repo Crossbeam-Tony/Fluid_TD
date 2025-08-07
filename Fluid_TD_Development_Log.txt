@@ -1,0 +1,292 @@
+# Fluid TD Development Log
+## Session: Grid System & Core Mechanics Refinement
+
+### Date: [Current Date]
+### Focus: Grid System Implementation & Core Mechanics Refinement
+
+---
+
+## 1. GAME OVERVIEW REFINEMENTS
+
+### 1.1 Grid System
+- **Updated Grid Size**: Changed from 50x50 to 25W x 20H tiles
+- **Tile Size**: 40px per tile (1000x800 pixel total grid)
+- **Background Padding**: Space around grid for background art
+- **Implementation**: GridManager script handles grid calculations
+
+### 1.2 Path System Design
+- **Multi-Lane System**: Multiple parallel paths with branching/merging
+- **Innovative Approach**: Queue-based merging at intersection points
+- **Strategic Elements**: Merge points become choke points for tower placement
+
+### 1.3 Slug Linking & Collision System
+- **Linking Trigger**: Collision-based when slugs meet
+- **Link Severing**: Only by specific tower abilities (Disruptor Node, Phase Splitter, Void Pulser)
+- **Death Mechanics**: 
+  - Destroying a slug in chain breaks the link
+  - Slugs shrink as they take damage
+  - Slugs deflect/separate upon death to prevent auto-re-linking
+  - Distance-based re-linking prevention
+- **Chain Buffs**: +10% armor per link, +1% speed per slug (no limit)
+
+### 1.4 Weak-Point System
+- **Temporary Exposure**: Only by Quantum Resonator's Special Attack
+- **Visual**: Glowing dots on slug sections
+- **Fixed Position**: Same location each time, no regeneration
+- **Purpose**: Critical hit zones for increased damage (+20% to +50% based on tower level)
+- **Duration**: TBD (suggested 5-10 seconds)
+
+### 1.5 Enhanced Targeting System
+- **Default Behavior**: Attack highest priority target within range
+- **Priority Order**: Head → Tail → Body (unless manually overridden)
+- **Range Logic**: 
+  - Small radius towers: Attack single section if only one in range
+  - Large radius towers: Attack head if multiple sections available
+  - Dynamic switching: When head moves out of range, switch to tail if available
+- **Manual Override**: Some towers have UI toggles for Head/Tail/Body priority selection
+- **Secondary Priority**: "Closest to exit" as secondary factor
+
+### 1.6 Special Attack System
+- **Simultaneous Use**: Multiple towers can use Specials at the same time
+- **Synergy Effects**: 
+  - Laser Lattice: When one activates, all connected LL towers reset their charge meters
+  - Other synergies: TBD for other tower combinations
+- **Global Management**: HUD system to manage multiple Special timers
+
+### 1.7 Lives System
+- **Starting Lives**: 5 lives
+- **Life Loss**: 1 life per slug that reaches the end
+- **Game Over**: When lives reach 0
+
+---
+
+## 2. MERGE POINT SYSTEM DESIGN
+
+### 2.1 Core Logic
+- **Same-Lane Linking**: Only slugs from the same lane can link
+- **Cross-Lane Separation**: Slugs from different lanes never link
+- **Intersection Management**: One lane at a time uses intersection
+- **Queue System**: Slugs from other lane wait until intersection is clear
+
+### 2.2 Strategic Benefits
+- **Lane Control**: Players can focus on one lane at a time
+- **Predictable Linking**: Only same-lane slugs link, making it manageable
+- **Clear Strategy**: Each lane is its own tactical challenge
+- **Merge Points = Choke Points**: Perfect for tower placement
+
+### 2.3 Implementation Logic
+```csharp
+// At merge points:
+if (intersectionIsOccupied)
+{
+    // Slugs from other lane wait
+    slug.WaitAtIntersection();
+}
+else
+{
+    // Slugs from current lane proceed
+    slug.ProceedThroughIntersection();
+}
+
+// Linking only happens between slugs from same lane
+if (slug1.laneId == slug2.laneId && slugsCollide)
+{
+    LinkSlugs(slug1, slug2);
+}
+```
+
+---
+
+## 3. UNITY IMPLEMENTATION
+
+### 3.1 GridManager Script Created
+**File**: Assets/Scripts/GridManager.cs
+**Purpose**: Handle 25x20 grid system with proper world space calculations
+
+**Key Features**:
+- Grid size: 25W x 20H tiles
+- Tile size: 40px per tile
+- World position calculations
+- Grid position validation
+- Tilemap integration
+
+**Methods**:
+- `GetWorldPosition(int gridX, int gridY)`: Convert grid to world position
+- `GetGridPosition(Vector3 worldPos)`: Convert world to grid position
+- `IsValidGridPosition(int gridX, int gridY)`: Validate grid coordinates
+- `GetGridCenter()`: Get center of grid
+
+### 3.2 RadialTowerPlacement Integration
+**Updated**: Assets/Scripts/RadialTowerPlacement.cs
+**Changes**:
+- Added GridManager integration
+- Updated tile detection to use GridManager
+- Maintained existing radial menu functionality
+
+### 3.3 Scene Setup
+**Components Created**:
+- GridManager GameObject with GridManager script
+- Tilemap integration
+- Camera setup (removed problematic camera adjustments)
+
+---
+
+## 4. IMPLEMENTATION DETAILS
+
+### 4.1 Grid System Architecture
+```csharp
+public class GridManager : MonoBehaviour
+{
+    [Header("Grid Settings")]
+    public int gridWidth = 25;
+    public int gridHeight = 20;
+    public float tileSize = 40f;
+    
+    [Header("Components")]
+    public Tilemap tilemap;
+    
+    // Utility methods for grid calculations
+    public Vector3 GetWorldPosition(int gridX, int gridY);
+    public Vector2Int GetGridPosition(Vector3 worldPos);
+    public bool IsValidGridPosition(int gridX, int gridY);
+}
+```
+
+### 4.2 Path System Data Structure (Planned)
+```csharp
+[System.Serializable]
+public class PathNode
+{
+    public Vector2Int gridPosition;
+    public List<int> connectedLanes;
+    public float laneSpeed;
+    public bool isBranchPoint;
+    public bool isMergePoint;
+}
+
+[System.Serializable]
+public class PathLane
+{
+    public int laneId;
+    public List<PathNode> nodes;
+    public float baseSpeed;
+    public bool isActive;
+}
+```
+
+### 4.3 Slug System Architecture (Planned)
+```csharp
+public class Slug : MonoBehaviour
+{
+    [Header("Slug Properties")]
+    public float currentHealth;
+    public float maxHealth;
+    public float currentSpeed;
+    public int laneId;
+    
+    [Header("Linking System")]
+    public List<Slug> linkedSlugs = new List<Slug>();
+    public bool isLinked = false;
+    public float linkDistance = 50f;
+    
+    // Methods for linking, damage, death mechanics
+}
+```
+
+---
+
+## 5. NEXT STEPS
+
+### 5.1 Immediate Priorities
+1. **Path System Implementation**: Multi-lane pathfinding with merge points
+2. **Slug System**: Basic spawning, movement, and linking
+3. **Tower System Expansion**: Integrate 16 tower types with radial menu
+4. **Game Loop**: Wave spawning, lives system, win/lose conditions
+
+### 5.2 Technical Tasks
+- Create PathSystem script for multi-lane pathfinding
+- Implement A* pathfinding for slugs
+- Create JSON level data structure
+- Build slug spawning and movement system
+- Integrate tower types with existing radial placement
+
+### 5.3 Balance Considerations (Future)
+- Early/mid/late game progression
+- Resource economy flow
+- Wave difficulty scaling
+- Tower cost balance
+
+---
+
+## 6. CURRENT STATUS
+
+### 6.1 Completed
+- ✅ Grid system implementation (25x20 grid)
+- ✅ GridManager script with utility functions
+- ✅ RadialTowerPlacement integration with GridManager
+- ✅ Core mechanics design and refinement
+- ✅ Merge point system design
+
+### 6.2 In Progress
+- 🔄 Path system implementation
+- 🔄 Multi-lane pathfinding
+
+### 6.3 Pending
+- ⏳ Slug system implementation
+- ⏳ Tower system expansion
+- ⏳ Game loop implementation
+- ⏳ Currency system
+- ⏳ UI/HUD system
+
+---
+
+## 7. TECHNICAL NOTES
+
+### 7.1 Unity Version
+- Unity 2D with Tilemap system
+- Orthographic camera setup
+- Scriptable Objects for data management
+
+### 7.2 Performance Targets
+- 60 FPS on low-end mobile devices
+- Support for 15 enemies and 10 towers simultaneously
+- Efficient pathfinding and collision detection
+
+### 7.3 File Structure
+```
+Assets/
+├── Scripts/
+│   ├── GridManager.cs
+│   ├── RadialTowerPlacement.cs
+│   ├── PathSystem.cs (planned)
+│   ├── Slug.cs (planned)
+│   └── Tower.cs (planned)
+├── Resources/
+│   └── level1.json (planned)
+└── Scenes/
+    └── Game.unity
+```
+
+---
+
+## 8. DESIGN DECISIONS
+
+### 8.1 Grid Size Rationale
+- **25x20**: Good balance between complexity and performance
+- **40px tiles**: Clear visibility, good for mobile
+- **Padding**: Space for background art and UI
+
+### 8.2 Merge Point Strategy
+- **Queue-based**: Creates strategic choke points
+- **Same-lane linking**: Keeps mechanics predictable
+- **Clear intersections**: Prevents cross-lane confusion
+
+### 8.3 Implementation Order
+- **Foundation first**: Grid → Path → Slugs → Towers → Game Loop
+- **Core mechanics**: Get basic systems working before balance
+- **Iterative development**: Test each system before moving to next
+
+---
+
+**End of Development Log**
+**Next Session**: Path System Implementation 

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f5b271ab5f933840ae82a7ad8624ac0, type: 3}
+  m_Name: FluxCannon
+  m_EditorClassIdentifier: 
+  towerName: Flux Cannon
+  description: 'High-energy tower with continuous beam that erodes slug armor (10-30%
+    reduction per second). Sustained damage ideal for tanky targets. Special: Overcharge
+    Beam.'
+  towerColor: {r: 1, g: 0.2, b: 0.8, a: 1}
+  towerSprite: {fileID: 0}
+  baseDamage: 15
+  fireRate: 1
+  range: 3.75
+  projectileSpeed: 10
+  damageType: 0
+  baseCost: 400
+  upgradeCostMultiplier: 2
+  maxLevel: 10
+  category: 1
+  hasSpecialAbility: 1
+  specialAbilityName: None
+  specialCooldown: 28
+  projectileColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  muzzleEffect: {fileID: 0}
+  fireSound: {fileID: 0}
+  specialSound: {fileID: 0}
+  canTargetAir: 1
+  canTargetGround: 1
+  piercesTargets: 1
+  maxPierceTargets: 2
+  splashRadius: 0

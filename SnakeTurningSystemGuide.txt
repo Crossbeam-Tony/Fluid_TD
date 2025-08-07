@@ -1,0 +1,295 @@
+# Comprehensive Guide: Implementing a Snake-Like Segmented Movement System with Edge-Pivot Turning in Unity for Tilemap-Based Games
+
+This guide details a refined implementation of a snake-like segmented slug system in Unity, tailored for a 2D Tilemap-based game. It addresses your specific requirements: **tall, narrow rectangular segments** (tall on Y-axis, narrow on X-axis), pivoting around the **top or bottom center** of the segment during 90-degree turns, with the pivot point locked to specific tile corners (e.g., bottom-left corner for a right turn from +X to -Y). The system uses a **Follow the Leader with Position/Rotation History** approach, ensuring each segment rotates identically to the head at turns, with positions and rotations stored to maintain cohesion. The guide is designed for use with **Cursor AI** to adapt the system to your project, including integration with waypoints, pathfinding, or other customizations.
+
+This is an updated approach based on your clarified orientation and movement description:
+- Segments are tall (e.g., 0.4 units wide on X, 0.8 units tall on Y).
+- Pivot points: Top center `(0, height/2, 0)` or bottom center `(0, -height/2, 0)`.
+- Orientation:
+  - Right side: Motion direction (e.g., +X face when moving right).
+  - Bottom side: Clockwise-adjacent edge (e.g., -Y face for +X motion).
+  - Left side: Opposite right (-X face).
+  - Top side: Opposite bottom (+Y face).
+- Movement: Discrete grid steps (1 unit = 40px tiles), with turns triggered when the segment center reaches the "first edge" of a turn tile, pivoting 90 degrees around the bottom (clockwise) or top (counter-clockwise) center, locked to a tile corner.
+
+The guide includes theory, complete code, setup instructions, and Cursor AI prompts for adaptation.
+
+## 1. Theory Overview
+The system builds on a **Follow the Leader with History** approach, optimized for Tilemap grids:
+- **Head Segment**: Moves toward waypoints (e.g., from A* pathfinding or manual list). Rotates 90 degrees at turns by locking its top/bottom center pivot to a tile corner (e.g., bottom-left for +X to -Y right turn). Rotation uses `Quaternion.Euler` around this pivot, adjusting the center position to maintain the lock.
+- **Body Segments**: Replay the head’s historical pivot positions and rotations, ensuring identical turn behavior (e.g., each segment pivots around its bottom center at the same tile corner the head used).
+- **Key Mechanics**:
+  - **Pivot-Locked Turns**: When the head’s center reaches a turn tile’s edge (approximated via distance), it selects the pivot (bottom for clockwise, top for counter-clockwise) and locks it to a tile corner (e.g., bottom-left). The segment swings 90 degrees, keeping the pivot fixed.
+  - **Tilemap Integration**: Positions snap to tile centers; turns align with grid corners to avoid drift. Wall tiles block movement.
+  - **History**: Stores pivot positions (not centers) and rotations to ensure segments follow the exact path and orientation.
+  - **Grid Movement**: Discrete steps (one tile per move) via `InvokeRepeating` for classic Snake-like timing.
+- **Why This Works**:
+  - Addresses your rotation issue: Segments mirror the head’s 90-degree pivot exactly.
+  - Fits tall rectangles: Pivot at top/bottom emphasizes verticality.
+  - Grid-friendly: Corner-locking ensures precise turns without off-grid issues.
+- **Challenges**:
+  - Calculating pivot-locked positions requires transform math (center-to-pivot offset).
+  - All 90-degree turn combinations need defined corner mappings.
+  - Smoothing rotations (lerping) may need tweaking for visual polish.
+- **Alternative**: Physics-based (HingeJoint2D) could work for organic motion but complicates grid snapping and pivot control.
+
+This matches your example: Moving +X, hitting a turn tile’s edge, pivoting bottom center on bottom-left corner, swinging to face -Y, then continuing.
+
+## 2. Core Implementation Code
+Below is the updated `SnakeManager.cs`, implementing your pivot-based turning system. Attach to an empty GameObject. It assumes a 2D Tilemap with 1-unit tiles and waypoints (Vector3Int grid positions).
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Tilemaps;
+
+public class SnakeManager : MonoBehaviour
+{
+    public GameObject segmentPrefab; // Tall narrow prefab (SpriteRenderer, e.g., 0.4x0.8 units)
+    public int initialSegments = 5;
+    public float moveInterval = 0.3f; // Time between moves
+    public float rotationSpeed = 10f; // Smoothing
+    public Tilemap tilemap; // Level Tilemap
+    public TileBase wallTile; // Block moves
+    public Vector2 segmentSize = new Vector2(0.4f, 0.8f); // Width X, Height Y
+    public List<Vector3Int> waypoints; // Grid positions for path (set via A* or Inspector)
+
+    private List<Transform> segments = new List<Transform>();
+    private Queue<Vector2> pivotHistory = new Queue<Vector2>(); // Locked pivot positions
+    private Queue<Quaternion> rotationHistory = new Queue<Quaternion>();
+    private Vector2 direction = Vector2.right;
+    private Vector2 lastDirection;
+    private int waypointIndex = 1; // Start after initial position
+    private bool ate = false;
+
+    void Start()
+    {
+        if (waypoints.Count < 2)
+        {
+            Debug.LogError("Need at least 2 waypoints!");
+            return;
+        }
+
+        // Spawn head at first waypoint
+        Vector3 startPos = tilemap.GetCellCenterWorld(waypoints[0]);
+        GameObject head = Instantiate(segmentPrefab, startPos, Quaternion.identity);
+        segments.Add(head.transform);
+
+        // Initial segments behind head
+        for (int i = 1; i < initialSegments; i++)
+        {
+            AddSegment();
+        }
+
+        lastDirection = direction;
+        InvokeRepeating("Move", moveInterval, moveInterval);
+    }
+
+    void Move()
+    {
+        if (waypointIndex >= waypoints.Count) return;
+
+        // Calculate next target center
+        Vector2 targetCenter = tilemap.GetCellCenterWorld(waypoints[waypointIndex]);
+        Vector2 nextDirection = (targetCenter - (Vector2)segments[0].position).normalized;
+
+        // Check if entering turn tile's first edge (approximated)
+        Vector3Int currentGrid = tilemap.WorldToCell(segments[0].position);
+        Vector3Int nextGrid = waypoints[waypointIndex];
+        bool isTurn = nextDirection != lastDirection && Vector2.Distance(segments[0].position, targetCenter) <= 0.5f;
+
+        if (isTurn)
+        {
+            // Detect turn type
+            float turnAngle = Vector2.SignedAngle(lastDirection, nextDirection);
+            bool isClockwise = turnAngle < 0; // Negative for clockwise in Unity 2D
+
+            // Choose pivot: Bottom for clockwise, top for counter-clockwise
+            Vector2 pivotOffset = isClockwise ? new Vector2(0, -segmentSize.y / 2) : new Vector2(0, segmentSize.y / 2);
+
+            // Lock pivot to tile corner
+            Vector2 tileCorner = GetTileCornerForTurn(currentGrid, lastDirection, nextDirection);
+            Vector2 lockedPivot = tileCorner;
+
+            // Rotate head around locked pivot
+            float angle = Mathf.Atan2(nextDirection.y, nextDirection.x) * Mathf.Rad2Deg;
+            Quaternion targetRot = Quaternion.Euler(0, 0, angle);
+
+            // Adjust position for rotation around pivot
+            Vector2 centerToPivot = (Vector2)segments[0].position + pivotOffset - lockedPivot;
+            centerToPivot = Quaternion.Euler(0, 0, angle - Mathf.Atan2(lastDirection.y, lastDirection.x) * Mathf.Rad2Deg) * centerToPivot;
+            segments[0].position = lockedPivot + centerToPivot - pivotOffset;
+            segments[0].rotation = Quaternion.Slerp(segments[0].rotation, targetRot, rotationSpeed * Time.deltaTime);
+
+            // Record locked pivot and rotation
+            pivotHistory.Enqueue(lockedPivot);
+            rotationHistory.Enqueue(segments[0].rotation);
+        }
+        else
+        {
+            // Normal move toward target
+            segments[0].position = Vector2.MoveTowards(segments[0].position, targetCenter, moveInterval);
+            pivotHistory.Enqueue((Vector2)segments[0].position + new Vector2(0, -segmentSize.y / 2)); // Default bottom pivot
+            rotationHistory.Enqueue(segments[0].rotation);
+        }
+
+        // Check wall
+        Vector3Int nextGridCheck = tilemap.WorldToCell(targetCenter);
+        if (tilemap.GetTile(nextGridCheck) == wallTile)
+        {
+            Debug.Log("Hit wall!");
+            return;
+        }
+
+        // Advance waypoint if reached
+        if (Vector2.Distance(segments[0].position, targetCenter) < 0.01f)
+        {
+            waypointIndex++;
+            lastDirection = nextDirection;
+            direction = nextDirection;
+        }
+
+        // Move segments
+        for (int i = 1; i < segments.Count; i++)
+        {
+            if (pivotHistory.Count >= i)
+            {
+                Vector2 targetPivot = pivotHistory.Dequeue();
+                Quaternion targetRot = rotationHistory.Dequeue();
+
+                // Position so pivot matches (use bottom pivot for simplicity)
+                Vector2 offset = new Vector2(0, -segmentSize.y / 2);
+                segments[i].position = targetPivot - offset;
+                segments[i].rotation = Quaternion.Slerp(segments[i].rotation, targetRot, rotationSpeed * Time.deltaTime);
+            }
+        }
+
+        // Grow if ate
+        if (ate)
+        {
+            AddSegment();
+            ate = false;
+        }
+
+        // Limit history
+        while (pivotHistory.Count > segments.Count + 10)
+        {
+            pivotHistory.Dequeue();
+            rotationHistory.Dequeue();
+        }
+    }
+
+    Vector2 GetTileCornerForTurn(Vector3Int gridPos, Vector2 fromDir, Vector2 toDir)
+    {
+        Vector2 tileCenter = tilemap.GetCellCenterWorld(gridPos);
+        Vector2 halfTile = new Vector2(0.5f, 0.5f); // 1-unit tiles
+
+        // Define corners based on turn direction (clockwise: bottom, counter-clockwise: top)
+        // +X to -Y (right turn, clockwise): Bottom-left
+        if (fromDir == Vector2.right && toDir == -Vector2.up)
+            return tileCenter + new Vector2(-halfTile.x, -halfTile.y);
+        // +X to +Y (left turn, counter-clockwise): Top-left
+        if (fromDir == Vector2.right && toDir == Vector2.up)
+            return tileCenter + new Vector2(-halfTile.x, halfTile.y);
+        // +Y to +X (right turn, clockwise): Bottom-right
+        if (fromDir == Vector2.up && toDir == Vector2.right)
+            return tileCenter + new Vector2(halfTile.x, -halfTile.y);
+        // +Y to -X (left turn, counter-clockwise): Top-right
+        if (fromDir == Vector2.up && toDir == -Vector2.left)
+            return tileCenter + new Vector2(halfTile.x, halfTile.y);
+        // -X to +Y (right turn, clockwise): Top-right
+        if (fromDir == -Vector2.right && toDir == Vector2.up)
+            return tileCenter + new Vector2(halfTile.x, halfTile.y);
+        // -X to -Y (left turn, counter-clockwise): Bottom-right
+        if (fromDir == -Vector2.right && toDir == -Vector2.up)
+            return tileCenter + new Vector2(halfTile.x, -halfTile.y);
+        // -Y to -X (right turn, clockwise): Top-left
+        if (fromDir == -Vector2.up && toDir == -Vector2.left)
+            return tileCenter + new Vector2(-halfTile.x, halfTile.y);
+        // -Y to +X (left turn, counter-clockwise): Bottom-left
+        if (fromDir == -Vector2.up && toDir == Vector2.right)
+            return tileCenter + new Vector2(-halfTile.x, -halfTile.y);
+
+        return tileCenter; // Fallback
+    }
+
+    void AddSegment()
+    {
+        Vector2 spawnPos = segments[segments.Count - 1].position;
+        GameObject newSeg = Instantiate(segmentPrefab, spawnPos, segments[segments.Count - 1].rotation);
+        segments.Add(newSeg.transform);
+    }
+
+    public void OnEatFood()
+    {
+        ate = true;
+    }
+}
+```
+
+## 3. Setup Instructions
+1. **Scene Setup**:
+   - Create a Grid > Rectangular Tilemap (Hierarchy > 2D Object > Tilemap > Rectangular). Set tile size to 1x1 units (matches 40px with sprite pixels per unit=40).
+   - Paint walls; assign a `wallTile` in Inspector (e.g., a Rule Tile with Collider2D).
+   - Create `segmentPrefab`: GameObject with SpriteRenderer (tall rectangle, e.g., 0.4x0.8 units, pixels per unit=40). Center pivot in Sprite Editor (code handles offset).
+   - Add empty GameObject (`SnakeManager`), attach script, assign `segmentPrefab`, `tilemap`, `wallTile`, and `waypoints` (list of Vector3Int grid coords, e.g., `(0,0)`, `(5,0)`, `(5,-1)`).
+2. **Testing**:
+   - Play; head follows waypoints, pivots at turns (e.g., bottom-left corner for +X to -Y).
+   - Segments mirror head’s pivot-locked turns.
+   - Debug with `Debug.DrawRay(pivotPos, Vector2.up * 0.5f, Color.red)` in `Move()` to visualize pivots.
+3. **Adjustments**:
+   - Set `segmentSize` to match sprite (Inspector).
+   - Tweak `moveInterval` (faster/slower) or `rotationSpeed` (smoother/snappier).
+
+## 4. Using Cursor AI to Adapt
+Use **Cursor AI** (cursor.com) to integrate this into your system (e.g., with A* pathfinding, food, or multiplayer). Steps assume Unity 2022+ and Cursor’s AI tools (Chat: Ctrl+L, Composer: Ctrl+K, Agent: Ctrl+I).
+
+### Step 1: Import Code
+- In Cursor, create `Assets/Scripts/SnakeManager.cs`.
+- Paste the code above.
+- Use Autocomplete (Tab) for Unity types (e.g., `Tilemap`).
+
+### Step 2: Adapt to Your System
+- **Waypoints/Pathfinding**:
+  - If using A* (e.g., A* Pathfinding Project asset), modify `waypoints` to be populated dynamically:
+    ```csharp
+    // Example: Set via A*
+    public void SetPath(List<Vector3Int> newPath) { waypoints = newPath; waypointIndex = 1; }
+    ```
+    - Prompt Composer: "Integrate this snake code with A* pathfinding. Use A* to generate Vector3Int grid waypoints for head. Code: [Paste code]."
+- **Smoother Turns**:
+  - Prompt: "Make 90-degree pivot turns lerp over multiple frames in Move(). Code: [Paste code]."
+- **Food/Score**:
+  - Prompt: "Add food spawning on random walkable Tilemap tiles and score system. Call OnEatFood() on collision. Code: [Paste code]."
+
+### Step 3: Debug and Refine
+- **Common Issues**:
+  - **Misaligned Turns**: Check `GetTileCornerForTurn`; add missing turn cases.
+  - **Drift**: Ensure `segmentSize` matches sprite; verify tile size (1 unit).
+  - **No Rotation**: Increase `rotationSpeed` or debug `turnAngle`.
+  - **NullReference**: Assign `tilemap`/`segmentPrefab` in Inspector.
+- Chat Prompt: "Debug why segments don’t pivot at tile corners correctly. Code: [Paste code]."
+- Agent Mode: "Run Unity and log pivot positions during turns."
+
+### Step 4: Prompt Templates for Cursor
+- **Basic Adaptation**: "Adapt this snake code to my 2D Tilemap game with [YOUR DETAILS, e.g., A* pathfinding, multiplayer]. Implement pivot-locked turns (bottom for clockwise, top for counter-clockwise) as described: [Paste your movement description]. Code: [Paste code]."
+- **Turn Completion**: "Expand GetTileCornerForTurn to handle all 90-degree turn combinations accurately. Code: [Paste code]."
+- **Visuals**: "Add sprite animations for segments based on rotation angle. Code: [Paste code]."
+- **Extensions**: "Add self-collision detection and game-over logic. Code: [Paste code]."
+
+## 5. Troubleshooting and Extensions
+- **Issues**:
+  - **Pivot Misplacement**: Visualize with `Debug.DrawRay` in `Move()`.
+  - **Overlap/Gaps**: Adjust `segmentSize` or `moveInterval`.
+  - **Performance**: Limit `pivotHistory` size; optimize `GetTileCornerForTurn`.
+- **Extensions**:
+  - **A* Pathfinding**: Integrate with A* asset or custom grid-based pathfinder.
+  - **Food System**: Spawn food tiles; use OnTriggerEnter2D to call `OnEatFood()`.
+  - **3D Conversion**: Switch to Vector3, use `Quaternion.LookRotation` for rotation.
+  - **Multiplayer**: Sync `pivotHistory`/`rotationHistory` via Photon/UNet.
+- **Cursor Tips**:
+  - Index project (Cursor Settings) for context.
+  - Use Composer’s Apply Preview for safe edits.
+  - Share screenshots in Chat for visual debugging.
+
+This guide and code should align with your vision: tall segments pivoting at tile corners, following waypoints with precise 90-degree turns. Test in a small scene; refine with Cursor using the prompts. If issues persist, share specifics (e.g., Unity version, pathfinding setup, or errors), and we’ll iterate!

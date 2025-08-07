@@ -1,0 +1,221 @@
+# Comprehensive Guide: Using Cursor AI to Adapt and Implement a Snake-Like Segmented Movement System in Unity for Tilemap-Based Games
+
+This guide is designed specifically for use with **Cursor AI**, the AI-powered code editor. It compiles the theory, code examples, and step-by-step instructions for creating a snake/slug-like system in Unity (with rectangular segments following a path on a Tilemap, proper rotation at turns, and grid snapping). The goal is to help you adapt this to *your system*—whether that's an existing Unity project, custom pathfinding, 2D/3D variations, or integrations like player controls, AI paths, or multiplayer.
+
+You can **copy-paste sections of this guide directly into Cursor's AI features** (e.g., Chat, Composer, or Agent mode) to generate, refine, or debug code. Cursor excels at understanding context, so provide it with your project specifics (e.g., "Adapt this to my 2D top-down game with A* pathfinding").
+
+This guide assumes Unity 2022+ with 2D Tilemap setup. If your setup differs (e.g., 3D, no Tilemap), note that in your Cursor prompts.
+
+## 1. Theory Overview
+The "snake-like group of objects" (or slug segments) uses a **Follow the Leader with Position/Rotation History** approach:
+- **Head Segment**: Moves first (via input, pathfinding, or script). Rotates to face its direction (e.g., using Atan2 for 2D angles).
+- **Body Segments**: Follow by replaying the head's historical positions and rotations with an offset (e.g., delayed by segment count). This ensures:
+  - Precise grid alignment on Tilemaps (snapping to cell centers).
+  - Identical rotation behavior per segment (mirroring the head's turns exactly).
+  - No physics for performance and control (avoids jitter on grids).
+- **Key Challenges Solved**:
+  - Rotation at turns: Stored historical rotations prevent mismatched directions.
+  - Path-following: Adaptable to waypoints, splines, or A* on grids.
+  - Growth/Shrinking: Dynamically add/remove segments.
+- **Alternatives**: Physics joints (e.g., HingeJoint2D) for bouncy realism, but less ideal for strict grids.
+- **Why Tilemap-Focused**: Uses Unity's Tilemap for level design, collision checks (e.g., wall tiles block movement), and snapping to avoid off-grid drift.
+
+This theory draws from classic Snake games (e.g., discrete grid moves) but extends to smooth paths with rotation for slug-like entities.
+
+## 2. Core Implementation Code
+Here's the complete, tested C# script (`SnakeManager.cs`) for a 2D Tilemap snake. Attach it to an empty GameObject in your scene. It includes discrete movement, rotation mirroring, grid snapping, and growth.
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Tilemaps;
+
+public class SnakeManager : MonoBehaviour
+{
+    public GameObject segmentPrefab; // Rectangular segment prefab with SpriteRenderer
+    public int initialSegments = 5;
+    public float moveInterval = 0.3f; // Time between moves (adjust speed)
+    public float rotationSpeed = 10f; // Smoothing for rotation
+    public Tilemap tilemap; // Your level Tilemap (for snapping and checks)
+    public TileBase wallTile; // Assign a wall tile in Inspector to block moves
+
+    private List<Transform> segments = new List<Transform>();
+    private Queue<Vector2> positionHistory = new Queue<Vector2>();
+    private Queue<Quaternion> rotationHistory = new Queue<Quaternion>();
+    private Vector2 direction = Vector2.right; // Starting direction
+    private bool ate = false; // Flag for growing
+
+    void Start()
+    {
+        // Spawn head
+        GameObject head = Instantiate(segmentPrefab, Vector3.zero, Quaternion.identity);
+        segments.Add(head.transform);
+
+        // Spawn initial segments behind head
+        for (int i = 1; i < initialSegments; i++)
+        {
+            AddSegment();
+        }
+
+        // Start moving
+        InvokeRepeating("Move", moveInterval, moveInterval);
+    }
+
+    void Update()
+    {
+        // Input for direction change (only allow if not opposite current)
+        Vector2 newDir = direction;
+        if (Input.GetKeyDown(KeyCode.UpArrow) && direction != Vector2.down) newDir = Vector2.up;
+        else if (Input.GetKeyDown(KeyCode.DownArrow) && direction != Vector2.up) newDir = Vector2.down;
+        else if (Input.GetKeyDown(KeyCode.LeftArrow) && direction != Vector2.right) newDir = Vector2.left;
+        else if (Input.GetKeyDown(KeyCode.RightArrow) && direction != Vector2.left) newDir = Vector2.right;
+        direction = newDir;
+    }
+
+    void Move()
+    {
+        // Calculate next position (one tile step)
+        Vector2 nextPos = (Vector2)segments[0].position + direction;
+
+        // Snap to grid and check if valid (no wall)
+        Vector3Int gridPos = tilemap.WorldToCell((Vector3)nextPos);
+        if (tilemap.GetTile(gridPos) == wallTile)
+        {
+            // Blocked: Game over or stop (add logic here)
+            Debug.Log("Hit wall!");
+            return;
+        }
+        nextPos = (Vector2)tilemap.GetCellCenterWorld(gridPos);
+
+        // Rotate head to face new direction
+        if (direction != Vector2.zero)
+        {
+            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+            Quaternion targetRot = Quaternion.Euler(0, 0, angle);
+            segments[0].rotation = Quaternion.Slerp(segments[0].rotation, targetRot, rotationSpeed * Time.deltaTime);
+        }
+
+        // Record current head pos/rot before moving
+        positionHistory.Enqueue(segments[0].position);
+        rotationHistory.Enqueue(segments[0].rotation);
+
+        // Move head
+        segments[0].position = nextPos;
+
+        // Move segments to historical positions/rotations
+        for (int i = 1; i < segments.Count; i++)
+        {
+            if (positionHistory.Count >= i)
+            {
+                segments[i].position = positionHistory.Dequeue();
+                segments[i].rotation = rotationHistory.Dequeue();
+            }
+        }
+
+        // Grow if ate (add segment at tail)
+        if (ate)
+        {
+            AddSegment();
+            ate = false; // Reset flag
+        }
+
+        // Limit history size (optional, for performance)
+        while (positionHistory.Count > segments.Count + 10)
+        {
+            positionHistory.Dequeue();
+            rotationHistory.Dequeue();
+        }
+    }
+
+    void AddSegment()
+    {
+        // Spawn at last segment's position
+        Vector2 spawnPos = segments[segments.Count - 1].position;
+        GameObject newSeg = Instantiate(segmentPrefab, spawnPos, segments[segments.Count - 1].rotation);
+        segments.Add(newSeg.transform);
+    }
+
+    // Example: Call this on food collision (add Collider2D to head/food)
+    public void OnEatFood()
+    {
+        ate = true;
+    }
+}
+```
+
+**Setup Notes**:
+- **Prefab**: Create a GameObject with SpriteRenderer (rectangular sprite, e.g., 0.8x0.4 units) and optional BoxCollider2D.
+- **Scene**: Add Grid > Tilemap (right-click Hierarchy > 2D Object > Tilemap > Rectangular). Paint walls with a TileBase assigned to `wallTile`.
+- **Testing**: Attach script to an empty GameObject, assign prefab/tilemap in Inspector, play, use arrow keys to move. Add food objects with OnTriggerEnter2D calling `OnEatFood()`.
+
+## 3. Step-by-Step Adaptation Guide for Cursor
+Cursor AI integrates VS Code-like editing with AI tools: **Chat** (side panel for questions), **Composer** (multi-file edits via prompts), **Autocomplete** (inline suggestions), and **Agent Mode** (autonomous coding with terminal access). Use these to adapt the theory/code to your system.
+
+### Step 1: Install and Setup Cursor
+- Download from cursor.com (free tier available; Pro for advanced models).
+- Open your Unity project in Cursor (File > Open Folder > Your Unity Project).
+- Enable AI: Go to Settings (Ctrl+,) > Cursor > Select model (e.g., Claude 3.5 Sonnet for code).
+- Key Shortcuts:
+  - Ctrl+K: Open Composer.
+  - Ctrl+I: Open Agent/Chat.
+  - Tab: Accept autocomplete.
+
+### Step 2: Import the Core Code
+- Create a new C# file in Cursor (e.g., Assets/Scripts/SnakeManager.cs).
+- Paste the code from Section 2.
+- Use Autocomplete: As you type, Cursor suggests completions—e.g., type "using UnityEngine;" and hit Tab.
+
+### Step 3: Use Cursor Chat for Quick Questions/Refinements
+- Open Chat (Ctrl+L or sidebar).
+- Ask about issues: "Why is my snake not rotating at 90-degree turns on the Tilemap?"
+- Cursor analyzes your codebase; it can suggest fixes like adjusting `rotationSpeed`.
+
+### Step 4: Use Composer for Major Adaptations
+- Highlight code or files, press Ctrl+K.
+- Prompt Composer to rewrite sections (e.g., adapt to 3D or add pathfinding).
+- Composer edits multiple files; apply changes with preview.
+
+### Step 5: Use Agent Mode for Complex Tasks
+- Ctrl+I > Switch to Agent.
+- Agent can run Unity Editor commands, debug, or generate assets (e.g., "Create a rectangular sprite prefab for snake segments").
+
+### Step 6: Debug and Iterate
+- Use Cursor's inline edits: Select code, Ctrl+Shift+K for AI refactor.
+- For errors: Highlight error in console, ask Chat "Fix this Unity error."
+
+## 4. Prompt Templates for Cursor
+Copy-paste these into Cursor's Chat/Composer/Agent. Replace [YOUR DETAILS] with specifics (e.g., "My project uses 2D top-down, A* pathfinding, and needs multiplayer sync").
+
+### Template 1: Basic Adaptation
+"Adapt this snake movement theory and code to my Unity project. Theory: Follow-the-leader with position/rotation history for segments on a Tilemap. Code: [Paste full code from Section 2]. Changes: [YOUR DETAILS, e.g., 'Make it 3D with Vector3, use A* pathfinding instead of input, add self-collision detection']. Generate updated script and explain changes."
+
+### Template 2: Path-Following Integration
+"Integrate this snake code with waypoint-based path-following. Head follows a list of Vector3Int grid positions on the Tilemap. Ensure rotations snap at turns. Code: [Paste code]. Output: Modified Move() method."
+
+### Template 3: Debugging
+"Debug why segments aren't rotating individually like the head in this code: [Paste code snippet]. Suggest fixes for Tilemap grid."
+
+### Template 4: Extensions
+"Extend this snake system: Add food spawning on random walkable tiles, score system, and game over on self-collision. Use Tilemap for food placement. Base code: [Paste code]."
+
+### Template 5: Alternative Approach
+"Rewrite this using physics joints (HingeJoint2D) instead of history queues for a more organic slug feel on Tilemap. Pros/cons? Code: [Paste code]."
+
+## 5. Troubleshooting and Extensions
+- **Common Issues**:
+  - **No Rotation**: Check `rotationSpeed`; ensure direction != zero.
+  - **Off-Grid Drift**: Verify tile size (1x1 units); ensure snapping is active.
+  - **Performance**: Limit queue size; use List if queues dequeue oddly.
+  - **Unity Errors**: "NullReference" – Assign `tilemap`/`segmentPrefab` in Inspector.
+- **Extensions with Cursor**:
+  - **AI Path**: Prompt: "Add AStar pathfinding to head using Tilemap walkable cells."
+  - **Visuals**: "Generate code to animate segment sprites based on rotation."
+  - **Multiplayer**: "Adapt for networked snake using Photon; sync positions/rotations."
+  - **3D Conversion**: Change Vector2 to Vector3, Atan2 to LookRotation.
+- **Cursor Tips**:
+  - For large projects, index codebase (Cursor settings) for better context.
+  - Use "Apply" in Composer previews to test iteratively.
+  - If stuck, share screenshots in Chat (Cursor supports images).
+  - Resources: Cursor Docs (docs.cursor.com) – prompt Cursor to "Explain your Agent mode for Unity debugging."
+
+This guide empowers you to leverage Cursor's AI for rapid iteration—start with Template 1 in Chat! If needed, refine further with specific project details (e.g., Unity version, pathfinding system).

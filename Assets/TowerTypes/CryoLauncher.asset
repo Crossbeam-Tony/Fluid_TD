@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f5b271ab5f933840ae82a7ad8624ac0, type: 3}
+  m_Name: CryoLauncher
+  m_EditorClassIdentifier: 
+  towerName: Cryo Launcher
+  description: 'AoE frost tower that slows slugs in its chilling field (5-60% slow).
+    Continuous damage when enemies in range. Special: Freeze Blast stops all slugs
+    in area.'
+  towerColor: {r: 0.3, g: 0.6, b: 1, a: 1}
+  towerSprite: {fileID: 0}
+  baseDamage: 10
+  fireRate: 1
+  range: 3.5
+  projectileSpeed: 10
+  damageType: 0
+  baseCost: 150
+  upgradeCostMultiplier: 3
+  maxLevel: 10
+  category: 0
+  hasSpecialAbility: 1
+  specialAbilityName: None
+  specialCooldown: 23
+  projectileColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  muzzleEffect: {fileID: 0}
+  fireSound: {fileID: 0}
+  specialSound: {fileID: 0}
+  canTargetAir: 1
+  canTargetGround: 1
+  piercesTargets: 0
+  maxPierceTargets: 1
+  splashRadius: 3.5
